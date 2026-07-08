@@ -9,6 +9,7 @@ import modchart.backend.math.*;
 import modchart.backend.standalone.Adapter;
 import modchart.backend.util.ModchartUtil;
 import modchart.engine.*;
+import modchart.engine.PlayField;
 import modchart.engine.events.*;
 import modchart.engine.modifiers.*;
 import openfl.geom.Vector3D;

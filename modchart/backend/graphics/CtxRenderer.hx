@@ -172,16 +172,18 @@ class CtxRenderer {
 		while (i < count) {
 			var item = queue[i];
 			for (camera in item.cameras) {
-				var dc = camera.startTrianglesBatch(item.graphic, item.antialiasing, item.isColored, item.blend, item.hasColorOffsets, item.shader);
 				@:privateAccess final cameraBounds = camera._bounds.set(camera.viewMarginLeft, camera.viewMarginTop, camera.viewWidth, camera.viewHeight);
 
 				final point = FlxPoint.weak(camera.scroll.x * -item.parent.scrollFactor.x, camera.scroll.y * -item.parent.scrollFactor.y);
 
-				if (item.color != null)
-					dc.addTriangles(item.vertices.toFloatFlash(), item.indices.toIntFlash(), item.uvs.toFloatFlash(), emptyVec, point, cameraBounds,
-						item.color);
-				else if (item.colors != null)
-					dc.addGradientTriangles(item.vertices.toFloatFlash(), item.indices.toIntFlash(), item.uvs.toFloatFlash(), point, cameraBounds, item.colors);
+				final drawItem:FlxDrawTrianglesItem = camera.startTrianglesBatch(item.graphic, item.antialiasing, item.isColored, item.blend, item.hasColorOffsets, item.shader);
+
+				if (item.color != null){
+					drawItem.addTriangles(item.vertices.toFloatFlash(), item.indices.toIntFlash(), item.uvs.toFloatFlash(), null, point, cameraBounds, item.color);
+				} else if (item.colors != null){
+					drawItem.addColoredTriangles(item.vertices.toFloatFlash(), item.indices.toIntFlash(), item.uvs.toFloatFlash(), null, point, cameraBounds, item.colors);
+				}
+
 			}
 			i++;
 		}

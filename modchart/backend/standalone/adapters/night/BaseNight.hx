@@ -1,17 +1,27 @@
 package modchart.backend.standalone.adapters.night;
 
-import funkin.backend.ClientPrefs;
-import funkin.backend.Conductor;
-import funkin.play.notes.Note;
-import funkin.play.notes.NoteSplash;
-import funkin.play.notes.StrumNote as Strum;
-import funkin.play.states.PlayState;
 import flixel.FlxCamera;
 import flixel.FlxG;
 import flixel.FlxSprite;
-import modchart.Manager;
+import funkin.backend.ClientPrefs;
+import funkin.backend.Conductor;
+import funkin.play.PlayState;
+import funkin.play.notes.Note;
+import funkin.play.notes.NoteSplash;
+import funkin.play.notes.StrumNote as Strum;
+import funkin.play.notes.SustainSplash;
+import funkin.play.notes.Strumline;
 import modchart.backend.standalone.IAdapter;
 
+/**
+ * Funkin-Modchart adapter for NightEngine (current API).
+ *
+ * Player addressing follows Funkin-Modchart convention:
+ *   0 = opponent, 1 = player
+ * which matches NightEngine's strumline numbering (opponent 0 / player 1)
+ * and Psych's `mustPress` convention. Extra/GF strumlines are folded onto
+ * their side by `isPlayer` (GF notes have no FM lane of their own).
+ */
 class BaseNight implements IAdapter {
 	private var __fCrochet:Float = 0;
 
@@ -72,24 +82,46 @@ class BaseNight implements IAdapter {
 		return false;
 	}
 
+	// FM player index: 0 = opponent, 1 = player.
+	inline function playerIndex(isPlayer:Bool):Int
+		return isPlayer ? 1 : 0;
+
+	inline function playerIndexFromStrum(strum:Strum):Int
+		return strum.parent != null ? playerIndex(strum.parent.isPlayer) : (strum.player == 1 ? 1 : 0);
+
 	public function getLaneFromArrow(arrow:FlxSprite) {
 		if (arrow is Note)
 			return cast(arrow, Note).noteData;
-		else if (arrow is Strum) @:privateAccess
+		else if (arrow is Strum)
 			return cast(arrow, Strum).noteData;
-		if (arrow is NoteSplash) @:privateAccess
-			return cast(arrow, NoteSplash).babyArrow.noteData;
+		else if (arrow is NoteSplash) {
+			final splash:NoteSplash = cast arrow;
+			return splash.babyArrow != null ? splash.babyArrow.noteData : 0;
+		} else if (arrow is SustainSplash) {
+			final splash:SustainSplash = cast arrow;
+			return splash.parentStrum != null ? splash.parentStrum.noteData : splash.noteData;
+		}
 
 		return 0;
 	}
 
 	public function getPlayerFromArrow(arrow:FlxSprite) {
-		if (arrow is Note)
-			return cast(arrow, Note).parentStrumline.strumID;
-		if (arrow is Strum) @:privateAccess
-			return cast(arrow, Strum).player;
-		if (arrow is NoteSplash) @:privateAccess
-			return cast(arrow, NoteSplash).babyArrow.player;
+		if (arrow is Note) {
+			final note:Note = cast arrow;
+			return note.parentStrumline != null ? playerIndex(note.parentStrumline.isPlayer) : playerIndex(note.mustPress);
+		}
+		if (arrow is Strum)
+			return playerIndexFromStrum(cast arrow);
+		if (arrow is NoteSplash) {
+			final splash:NoteSplash = cast arrow;
+			return splash.babyArrow != null ? playerIndexFromStrum(splash.babyArrow) : 0;
+		}
+		if (arrow is SustainSplash) {
+			final splash:SustainSplash = cast arrow;
+			if (splash.parentStrum != null)
+				return playerIndexFromStrum(splash.parentStrum);
+			return splash.parentNote != null ? playerIndex(splash.parentNote.mustPress) : 0;
+		}
 		return 0;
 	}
 
@@ -98,7 +130,7 @@ class BaseNight implements IAdapter {
 	}
 
 	public function getPlayerCount():Int {
-		return PlayState.instance != null && PlayState.instance.strumLines != null ? PlayState.instance.strumLines.length : 2;
+		return 2;
 	}
 
 	public function getTimeFromArrow(arrow:FlxSprite) {
@@ -117,30 +149,35 @@ class BaseNight implements IAdapter {
 
 	public function getHoldParentTime(arrow:FlxSprite) {
 		final note:Note = cast arrow;
-		return note.parent.strumTime;
+		return note.parent != null ? note.parent.strumTime : note.strumTime;
 	}
 
 	public function getDownscroll():Bool {
 		return ClientPrefs.data.downScroll;
 	}
 
-	inline function getStrumFromInfo(lane:Int, player:Int) {
-		var group = player == 0 ? PlayState.instance.opponentStrums : PlayState.instance.playerStrums;
-		var strum = null;
-		group.forEach(str -> {
-			@:privateAccess
-			if (str.noteData == lane)
-				strum = str;
-		});
-		return strum;
+	function getStrumFromInfo(lane:Int, player:Int) {
+		final group:Strumline = player == 0 ? PlayState.instance.opponentStrums : PlayState.instance.playerStrums;
+		if (group == null)
+			return null;
+
+		for (strum in group.members) {
+			if (strum != null && strum.noteData == lane)
+				return strum;
+		}
+		return null;
 	}
 
 	public function getDefaultReceptorX(lane:Int, player:Int):Float {
-		return getStrumFromInfo(lane, player).x;
+		final strum = getStrumFromInfo(lane, player);
+		return strum != null ? strum.x : 0;
 	}
 
 	public function getDefaultReceptorY(lane:Int, player:Int):Float {
-		return getDownscroll() ? FlxG.height - getStrumFromInfo(lane, player).y - Note.swagWidth : getStrumFromInfo(lane, player).y;
+		final strum = getStrumFromInfo(lane, player);
+		if (strum == null)
+			return 0;
+		return getDownscroll() ? FlxG.height - strum.y - Note.swagWidth : strum.y;
 	}
 
 	public function getArrowCamera():Array<FlxCamera>
@@ -153,45 +190,66 @@ class BaseNight implements IAdapter {
 	// 0 receptors
 	// 1 tap arrows
 	// 2 hold arrows
+	// 3 splashes
+	static var __diagCalls:Int = 0;
+
 	public function getArrowItems() {
-		var pspr:Array<Array<Array<FlxSprite>>> = [];
+		final pspr:Array<Array<Array<FlxSprite>>> = [[[], [], [], []], [[], [], [], []]];
+		final ps = PlayState.instance;
+		if (ps == null)
+			return pspr;
 
-		var strumLineMembers = PlayState.instance.strumLines.members;
-
-		for (i in 0...strumLineMembers.length) {
-			final sl = strumLineMembers[i];
-
-			if (!sl.visible)
-				continue;
-
-			pspr[i] = [];
-			pspr[i][0] = cast sl.members.copy();
+		if (__diagCalls < 3) {
+			var noteInfo:String = '';
+			var found:Int = 0;
+			ps.notes.forEachAlive(n -> {
+				found++;
+				if (noteInfo.length < 600)
+					noteInfo += ' [t=${Std.int(n.strumTime)} d=${n.noteData} pl=${getPlayerFromArrow(n)} sus=${n.isSustainNote} fr=${n.frame != null ? Std.int(n.frame.frame.width) + "x" + Std.int(n.frame.frame.height) + " uv=" + Std.int(n.frame.uv.left * 1000) + "," + Std.int(n.frame.uv.top * 1000) + "," + Std.int(n.frame.uv.right * 1000) + "," + Std.int(n.frame.uv.bottom * 1000) : "null"} g=${n.graphic != null ? n.graphic.width + "x" + n.graphic.height : "null"} sc=${n.scale.x} x=${Std.int(n.x)} y=${Std.int(n.y)}]';
+			});
+			if (found > 0) {
+				__diagCalls++;
+				funkin.backend.system.Logs.watchdog('[FMNightDiag] call=$__diagCalls alive=$found songPos=${Std.int(getSongPosition())} beat=${getCurrentBeat()} speed=${getCurrentScrollSpeed()} downscroll=${getDownscroll()} notes:$noteInfo');
+			}
 		}
 
-		@:privateAccess
-		/* PlayState.instance.strumLineNotes.forEachAlive(strumNote -> {
-			if (pspr[strumNote.player] == null)
-				pspr[strumNote.player] = [];
+		if (ps.strumLines != null) {
+			for (sl in ps.strumLines.members) {
+				if (sl == null || !sl.visible)
+					continue;
+				// Girlfriend strums have no FM lane; skip them so they don't
+				// overwrite the opponent receptors (same guard as the NV modchart).
+				if (!sl.isPlayer && sl.strumID != 0)
+					continue;
 
-			pspr[strumNote.player][0].push(strumNote);
-		}); */
-		PlayState.instance.notes.forEachAlive(strumNote -> {
-			final player = Adapter.instance.getPlayerFromArrow(strumNote);
-			if (pspr[player] == null)
-				pspr[player] = [];
-
-			pspr[player][strumNote.isSustainNote ? 2 : 1].push(strumNote);
-		});
-		PlayState.instance.grpNoteSplashes.forEachAlive(splash -> {
-			@:privateAccess
-			if (splash.babyArrow != null && splash.active) {
-				final player = splash.babyArrow.player;
-				if (pspr[player] == null)
-					pspr[player] = [];
-
-				pspr[player][3].push(splash);
+				final idx:Int = playerIndex(sl.isPlayer);
+				for (strum in sl.members) {
+					if (strum != null)
+						pspr[idx][0].push(strum);
+				}
 			}
-		});
+		}
+
+		if (ps.notes != null) {
+			ps.notes.forEachAlive(note -> {
+				final player:Int = getPlayerFromArrow(note);
+				pspr[player][note.isSustainNote ? 2 : 1].push(note);
+			});
+		}
+
+		if (ps.grpNoteSplashes != null) {
+			ps.grpNoteSplashes.forEachAlive(splash -> {
+				if (splash.babyArrow != null && splash.active)
+					pspr[playerIndexFromStrum(splash.babyArrow)][3].push(splash);
+			});
+		}
+
+		if (ps.grpHoldSplashes != null) {
+			ps.grpHoldSplashes.forEachAlive(splash -> {
+				if (splash.active)
+					pspr[getPlayerFromArrow(splash)][3].push(splash);
+			});
+		}
 
 		return pspr;
 	}

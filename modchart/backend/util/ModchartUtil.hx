@@ -144,7 +144,7 @@ using StringTools;
 	inline static public function getHoldUVT(arrow:FlxSprite, subs:Int):Vector<Float> {
 		var frameAngle = -ModchartUtil.getFrameAngle(arrow);
 
-		var uv = new Vector<Float>(12 * subs);
+		var uv = new Vector<Float>(8 * subs);
 
 		var frameUV = arrow.frame.uv;
 
@@ -155,8 +155,8 @@ using StringTools;
 		var top = #if (flixel >= "6.1.0") frameUV.top #else frameUV.width #end;
 		var bottom = #if (flixel >= "6.1.0") frameUV.bottom #else frameUV.height #end;
 
-		var frameWidth = top - left;
-		var frameHeight = bottom - right;
+		var frameWidth = right - left;
+		var frameHeight = bottom - top;
 
 		var subDivided = 1.0 / subs;
 
@@ -164,23 +164,19 @@ using StringTools;
 		if ((frameAngle % 360) == 0) {
 			for (curSub in 0...subs) {
 				var uvOffset = subDivided * curSub;
-				var subIndex = curSub * 12;
+				var subIndex = curSub * 8;
 
 				uv[subIndex] = left; // U
-				uv[subIndex + 1] = right + uvOffset * frameHeight; // V
-				uv[subIndex + 2] = 1; // T
+				uv[subIndex + 1] = top + frameHeight * uvOffset; // V
 
-				uv[subIndex + 3] = top;
-				uv[subIndex + 4] = right + uvOffset * frameHeight;
-				uv[subIndex + 5] = 1;
+				uv[subIndex + 2] = right;
+				uv[subIndex + 3] = top + frameHeight * uvOffset;
 
-				uv[subIndex + 6] = left;
-				uv[subIndex + 7] = right + (uvOffset + subDivided) * frameHeight;
-				uv[subIndex + 8] = 1;
+				uv[subIndex + 4] = left;
+				uv[subIndex + 5] = bottom - frameHeight * ((1.0 - subDivided) - uvOffset);
 
-				uv[subIndex + 9] = top;
-				uv[subIndex + 10] = right + (uvOffset + subDivided) * frameHeight;
-				uv[subIndex + 11] = 1;
+				uv[subIndex + 6] = right;
+				uv[subIndex + 7] = bottom - frameHeight * ((1.0 - subDivided) - uvOffset);
 			}
 			return uv;
 		}
@@ -190,7 +186,7 @@ using StringTools;
 		var sinA = ModchartUtil.sin(angleRad);
 
 		var uCenter = left + frameWidth * .5;
-		var vCenter = right + frameHeight * .5;
+		var vCenter = top + frameHeight * .5;
 
 		// my brain is not braining anymore
 		// i give up
@@ -200,10 +196,10 @@ using StringTools;
 
 			// uv coords before rotation
 			var uvCoords = [
-				[left, right + uvOffset * frameHeight], // tl
-				[top, right + uvOffset * frameHeight], // tr
-				[left, right + (uvOffset + subDivided) * frameHeight], // bl
-				[top, right + (uvOffset + subDivided) * frameHeight] // br
+				[left, top], // tl
+				[top, top], // tr
+				[left, bottom], // bl
+				[right, bottom] // br
 			];
 
 			// apply rotation
@@ -214,11 +210,10 @@ using StringTools;
 				var uRot = u * cosA - v * sinA;
 				var vRot = u * sinA + v * cosA;
 
-				var base = subIndex + i * 3;
+				var base = subIndex + i * 2;
 
 				uv[base] = uRot + uCenter; // U
 				uv[base + 1] = vRot + vCenter; // V
-				uv[base + 2] = 1; // T
 			}
 		}
 

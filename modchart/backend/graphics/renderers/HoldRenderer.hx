@@ -27,6 +27,7 @@ final __matrix:Matrix = new Matrix();
 #end
 final class HoldRenderer extends BaseRenderer<FlxSprite> {
 	private var __lastHoldSubs:Int = -1;
+	var __diagCount:Int = 0; // [NightEngine diag]
 
 	var _indices:NativeVector<Int>;
 
@@ -189,6 +190,11 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 			return null;
 		}
 
+		if (__diagCount < 3) {
+			__diagCount++;
+			funkin.backend.system.Logs.watchdog('[FMHoldDiag] w=${item.width} h=${item.height} frame=${item.frame != null ? Std.int(item.frame.frame.width) + "x" + Std.int(item.frame.frame.height) : "null"} graphic=${item.graphic != null ? item.graphic.width + "x" + item.graphic.height : "null"} scale=${item.scale.x},${item.scale.y} alpha=${item.alpha} parentTime=${Adapter.instance.getHoldParentTime(item)} holdLen=${Adapter.instance.getHoldLength(item)} isEnd=${Adapter.instance.isHoldEnd(item)}');
+		}
+
 		Manager.HOLD_SIZE = item.width;
 		Manager.HOLD_SIZEDIV2 = item.width * .5;
 
@@ -204,7 +210,7 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 		basePos.y += Adapter.instance.getDefaultReceptorY(lane, player);
 
 		var vertices = new NativeVector(8 * HOLD_SUBDIVISIONS);
-		var transfTotal = new NativeVector<ColorTransform>(HOLD_SUBDIVISIONS);
+		var transfTotal:Array<ColorTransform> = [];
 		var tID = 0;
 
 		var lastData:ArrowData = null;
@@ -299,8 +305,12 @@ final class HoldRenderer extends BaseRenderer<FlxSprite> {
 
 			var ctr:ColorTransform;
 
-			transfTotal[tID++] = ctr = new ColorTransform(negGlow, negGlow, negGlow, out1.visuals.alpha * item.alpha,
-				Math.round(out1.visuals.glowR * absGlow), Math.round(out1.visuals.glowG * absGlow), Math.round(out1.visuals.glowB * absGlow));
+			ctr = new ColorTransform(negGlow, negGlow, negGlow, out1.visuals.alpha * item.alpha,
+					Math.round(out1.visuals.glowR * absGlow), Math.round(out1.visuals.glowG * absGlow), Math.round(out1.visuals.glowB * absGlow));
+
+			for(i in 0...HOLD_SUBDIVISIONS){
+				transfTotal.push(ctr);
+			}
 
 			if (ctr.hasRGBMultipliers() || ctr.alphaMultiplier != 1)
 				hasC = true;

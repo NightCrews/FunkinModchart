@@ -6,7 +6,6 @@ import flixel.tweens.FlxEase.EaseFunction;
 import flixel.util.FlxSort;
 import haxe.ds.StringMap;
 import haxe.ds.Vector;
-import modchart.*;
 import modchart.backend.core.ArrowData;
 import modchart.backend.core.ModifierParameters;
 import modchart.backend.core.Node.NodeFunction;
@@ -64,16 +63,64 @@ final class Manager extends FlxBasic {
 	}
 
 	public function queueSet(step:Float, modName:String, percent:Float, player:Null<Int>) {
-		set(parseMod(modName), bfs(step), percent * 0.001, parsePlayer(player));
+		// NV-port: values are raw modifier values now (was percent * 0.001).
+		set(parseMod(modName), bfs(step), percent, parsePlayer(player));
 	}
 
 	public function queueEase(step:Float, endStep:Float, modName:String, percent:Float, easingStyle:String, player:Null<Int>) {
-		ease(parseMod(modName), bfs(step), bfs(endStep - step), percent * 0.01, cast Reflect.field(flixel.tweens.FlxEase, easingStyle),
+		// NV-port: values are raw modifier values now (was percent * 0.01).
+		ease(parseMod(modName), bfs(step), bfs(endStep - step), percent, cast Reflect.field(flixel.tweens.FlxEase, easingStyle),
 			parsePlayer(player));
 	}
 
 	public function queueEaseL(step:Float, length:Float, modName:String, percent:Float, easingStyle:String, player:Null<Int>) {
-		ease(parseMod(modName), bfs(step), bfs(length), percent * 0.01, cast Reflect.field(flixel.tweens.FlxEase, easingStyle), parsePlayer(player));
+		ease(parseMod(modName), bfs(step), bfs(length), percent, cast Reflect.field(flixel.tweens.FlxEase, easingStyle), parsePlayer(player));
+	}
+
+	// ---- NV ModManager compatibility layer (ported for NightEngine NV-style scripts) ----
+	// NV player addressing: 0 = player, 1 = opponent, -1 = both (same conversion as queue* above).
+
+	var _nvCallbacks:Array<{step:Float, endStep:Float, cb:Dynamic, once:Bool}> = [];
+
+	/** NV `setValue(mod, val, player?)`: set raw modifier value at the current beat. */
+	public function setValue(modName:String, val:Float, player:Int = -1) {
+		set(parseMod(modName), Adapter.instance.getCurrentBeat(), val, player == -1 ? -1 : 1 - player);
+	}
+
+	/** NV `getValue(mod, player)`: current raw modifier value. */
+	public function getValue(modName:String, player:Int = -1):Float {
+		if (playfields.length == 0)
+			return 0;
+		final p:Int = player == -1 ? 0 : 1 - player;
+		return playfields[0].getPercent(modName, p);
+	}
+
+	/** NV `queueFunc(startStep, endStep, callback(event, curDecStep))`: called every frame in range. */
+	public function queueFunc(step:Float, endStep:Float, callback:Dynamic) {
+		_nvCallbacks.push({step: step, endStep: endStep, cb: callback, once: false});
+	}
+
+	/** NV `queueFuncOnce(step, callback(event, curDecStep))`: called once when step is reached. */
+	public function queueFuncOnce(step:Float, callback:Dynamic) {
+		_nvCallbacks.push({step: step, endStep: step, cb: callback, once: true});
+	}
+
+	function updateNvCallbacks() {
+		if (_nvCallbacks.length == 0)
+			return;
+		final curDecStep:Float = Adapter.instance.getCurrentBeat() * 4;
+		var i:Int = _nvCallbacks.length - 1;
+		while (i >= 0) {
+			final entry = _nvCallbacks[i];
+			if (curDecStep >= entry.step && curDecStep <= entry.endStep) {
+				entry.cb(null, curDecStep);
+				if (entry.once)
+					_nvCallbacks.splice(i, 1);
+			} else if (curDecStep > entry.endStep) {
+				_nvCallbacks.splice(i, 1);
+			}
+			i--;
+		}
 	}
 
 	private function parsePlayer(player:Null<Int>):Int {
@@ -282,6 +329,7 @@ final class Manager extends FlxBasic {
 		super.update(elapsed);
 
 		iteratePlayfields(pf -> pf.update(elapsed));
+		updateNvCallbacks();
 	}
 
 	/**

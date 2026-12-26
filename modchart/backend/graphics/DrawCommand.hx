@@ -27,7 +27,7 @@ class DrawCommand {
 
 	// each has a different use
 	var color:Null<ColorTransform> = null;
-	var colors:Null<NativeVector<ColorTransform>> = null;
+	var colors:Null<Array<ColorTransform>> = null;
 
 	var zIndex:Int = 0;
 }

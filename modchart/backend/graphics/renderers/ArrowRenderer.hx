@@ -35,6 +35,7 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 	}
 
 	var __lastOrient:Float = 0;
+	var __diagCount:Int = 0; // [NightEngine diag]
 	var __lastC2:Float = 0;
 	var __lastPlayer:Int = -1;
 
@@ -97,8 +98,13 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 		final depth = projectionDepth;
 
 		var depthScale = 1 / depth;
-		var planeWidth = arrow.frame.frame.width * arrow.scale.x * .5;
-		var planeHeight = arrow.frame.frame.height * arrow.scale.y * .5;
+		// [NightEngine] Rotated atlas frames (TexturePacker): frame rect dims are
+		// pre-rotation, so swap plane dims for 90/270 frames and handle the
+		// rotation in UV space below instead of rotating the plane vertices.
+		final frameAngle:Int = cast arrow.frame.angle;
+		final frameRotated:Bool = frameAngle == 90 || frameAngle == 270 || frameAngle == -90;
+		var planeWidth = (frameRotated ? arrow.frame.frame.height : arrow.frame.frame.width) * arrow.scale.x * .5;
+		var planeHeight = (frameRotated ? arrow.frame.frame.width : arrow.frame.frame.height) * arrow.scale.y * .5;
 
 		arrow._z = (depth - 1) * 1000;
 
@@ -111,7 +117,7 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 
 			// The result of the vert rotation
 			var rotation = ModchartUtil.rotate3DVector(rotationVector, output.visuals.angleX, output.visuals.angleY,
-				ModchartUtil.getFrameAngle(arrow) + output.visuals.angleZ + arrow.angle);
+				output.visuals.angleZ + arrow.angle);
 
 			// apply skewness
 			if (output.visuals.skewX != 0 || output.visuals.skewY != 0) {
@@ -163,7 +169,7 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 		var uvData = new NativeVector<Float>(12);
 		var k = 0;
 
-		#if (flixel == "6.1.0")
+		#if (flixel == "6.1.0-unused")
 		// top left
 		uvData[k++] = uvRectangle.left;
 		uvData[k++] = uvRectangle.right;
@@ -180,23 +186,40 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 		uvData[k++] = uvRectangle.left;
 		uvData[k++] = uvRectangle.bottom;
 		uvData[k++] = 1 / projectionZ[3];
-		#elseif (flixel >= "6.1.1")
-		// top left
-		uvData[k++] = uvRectangle.left;
-		uvData[k++] = uvRectangle.top;
-		uvData[k++] = 1 / projectionZ[0];
-		// top right
-		uvData[k++] = uvRectangle.right;
-		uvData[k++] = uvRectangle.top;
-		uvData[k++] = 1 / projectionZ[1];
-		// bottom left
-		uvData[k++] = uvRectangle.left;
-		uvData[k++] = uvRectangle.bottom;
-		uvData[k++] = 1 / projectionZ[2];
-		// bottom right
-		uvData[k++] = uvRectangle.right;
-		uvData[k++] = uvRectangle.bottom;
-		uvData[k++] = 1 / projectionZ[3];
+		#elseif (flixel >= "6.1.0")
+		// [NightEngine] Rotate UV corners for rotated atlas frames (see plane dims above).
+		final uvTL:Array<Float> = switch (frameAngle) {
+			case 90: [uvRectangle.left, uvRectangle.bottom];
+			case 270 | -90: [uvRectangle.right, uvRectangle.top];
+			case 180: [uvRectangle.right, uvRectangle.bottom];
+			default: [uvRectangle.left, uvRectangle.top];
+		}
+		final uvTR:Array<Float> = switch (frameAngle) {
+			case 90: [uvRectangle.left, uvRectangle.top];
+			case 270 | -90: [uvRectangle.right, uvRectangle.bottom];
+			case 180: [uvRectangle.left, uvRectangle.bottom];
+			default: [uvRectangle.right, uvRectangle.top];
+		}
+		final uvBL:Array<Float> = switch (frameAngle) {
+			case 90: [uvRectangle.right, uvRectangle.bottom];
+			case 270 | -90: [uvRectangle.left, uvRectangle.top];
+			case 180: [uvRectangle.right, uvRectangle.top];
+			default: [uvRectangle.left, uvRectangle.bottom];
+		}
+		final uvBR:Array<Float> = switch (frameAngle) {
+			case 90: [uvRectangle.right, uvRectangle.top];
+			case 270 | -90: [uvRectangle.left, uvRectangle.bottom];
+			case 180: [uvRectangle.left, uvRectangle.top];
+			default: [uvRectangle.right, uvRectangle.bottom];
+		}
+		uvData[k++] = uvTL[0];
+		uvData[k++] = uvTL[1];
+		uvData[k++] = uvTR[0];
+		uvData[k++] = uvTR[1];
+		uvData[k++] = uvBL[0];
+		uvData[k++] = uvBL[1];
+		uvData[k++] = uvBR[0];
+		uvData[k++] = uvBR[1];
 		#else
 		// top left
 		uvData[k++] = uvRectangle.x;
@@ -234,6 +257,11 @@ final class ArrowRenderer extends BaseRenderer<FlxSprite> {
 
 		if ((arrow.alpha * output.visuals.alpha) <= 0)
 			return null;
+
+		if (__diagCount < 3) {
+			__diagCount++;
+			funkin.backend.system.Logs.watchdog('[FMArrowDiag] arrowAlpha=${arrow.alpha} visAlpha=${output.visuals.alpha} scaleX=${output.visuals.scaleX} glow=${output.visuals.glow} frame=${arrow.frame.frame.width}x${arrow.frame.frame.height} scale=${arrow.scale.x} pos=${Std.int(arrowPosition.x)},${Std.int(arrowPosition.y)} z=${arrowPosition.z}');
+		}
 
 		var color = new ColorTransform(negGlow, negGlow, negGlow, arrow.alpha * output.visuals.alpha, Math.round(output.visuals.glowR * absGlow),
 			Math.round(output.visuals.glowG * absGlow), Math.round(output.visuals.glowB * absGlow));

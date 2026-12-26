@@ -22,14 +22,13 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 
 	public function updateTris(divisions:Int) {
 		if (divisions != __lastDivisions) {
-			uvt = new NativeVector<Float>(divisions * 12);
+			uvt = new NativeVector<Float>(divisions * 9);
 			indices = new NativeVector<Int>(divisions * 6);
 			var ui = 0, ii = 0, vertCount = 0;
 			for (div in 0...divisions) {
 				for (_ in 0...4) {
 					uvt.set(ui++, 0);
 					uvt.set(ui++, 0);
-					uvt.set(ui++, 1);
 				}
 
 				// indices
@@ -93,7 +92,7 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 		final colored = Config.ARROW_PATHS_CONFIG.APPLY_COLOR;
 		final applyAlpha = Config.ARROW_PATHS_CONFIG.APPLY_ALPHA;
 
-		final transforms = new NativeVector<ColorTransform>(segs);
+		final transforms:Array<ColorTransform> = [];
 		var tID:Int = 0;
 
 		var hasC = false;
@@ -156,8 +155,8 @@ final class PathRenderer extends BaseRenderer<FlxSprite> {
 
 				var ctr:ColorTransform;
 
-				transforms[tID++] = ctr = new ColorTransform(negGlow, negGlow, negGlow, fAlpha * pathAlpha, Math.round(p0.visuals.glowR * absGlow),
-					Math.round(p0.visuals.glowG * absGlow), Math.round(p0.visuals.glowB * absGlow));
+				transforms.push(ctr = new ColorTransform(negGlow, negGlow, negGlow, fAlpha * pathAlpha, Math.round(p0.visuals.glowR * absGlow),
+					Math.round(p0.visuals.glowG * absGlow), Math.round(p0.visuals.glowB * absGlow)));
 
 				if (ctr.hasRGBMultipliers() || ctr.alphaMultiplier != 1)
 					hasC = true;
